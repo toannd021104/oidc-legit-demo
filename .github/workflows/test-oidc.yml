@@ -1,0 +1,67 @@
+name: Test AWS OIDC Trust Policies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  # Replace these with your `terraform output` values if different
+  NAIVE_ROLE_ARN: arn:aws:iam::156041411272:role/ci-oidc-naive-role
+  ZERO_TRUST_ROLE_ARN: arn:aws:iam::156041411272:role/ci-oidc-zero-trust-role
+  SECRET_ID: oidc-zt-lab/fake-prod-db-password
+
+jobs:
+  inspect-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Inspect this repo's OIDC sub claim
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "=== Decoded OIDC Claims (safe to show) ==="
+          echo "$TOKEN" | cut -d'.' -f2 | base64 -d 2>/dev/null | jq '{iss, aud, sub, repository, repository_id, repository_owner_id, ref}'
+
+      - name: 2. Test Role A (Naive wildcard trust policy)
+        id: naive
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.NAIVE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-lab-naive
+
+      - name: Read dummy secret using Role A
+        if: steps.naive.outcome == 'success'
+        run: |
+          aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --query 'SecretString' \
+            --output text
+          echo "::warning::Role A ALLOWED this repo to read the secret!"
+
+      - name: 3. Test Role B (AWS Zero-Trust immutable ID + exact StringEquals)
+        id: zero_trust
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ZERO_TRUST_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-lab-zero-trust
+
+      - name: Read dummy secret using Role B
+        if: steps.zero_trust.outcome == 'success'
+        run: |
+          aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --query 'SecretString' \
+            --output text
+          echo "::notice::Role B ALLOWED this approved repo & branch!"
+
+      - name: Summary
+        run: |
+          echo "Role A (Naive)      : ${{ steps.naive.outcome }}"
+          echo "Role B (Zero-Trust) : ${{ steps.zero_trust.outcome }}"
