@@ -10,8 +10,8 @@ permissions:
 env:
   AWS_REGION: us-east-1
   # Replace these with your `terraform output` values if different
-  NAIVE_ROLE_ARN: arn:aws:iam::156041411272:role/ci-oidc-naive-role
-  ZERO_TRUST_ROLE_ARN: arn:aws:iam::156041411272:role/ci-oidc-zero-trust-role
+  NAIVE_ROLE_ARN: ${{ vars.NAIVE_ROLE_ARN }}
+  ZERO_TRUST_ROLE_ARN: ${{ vars.ZERO_TRUST_ROLE_ARN }}
   SECRET_ID: oidc-zt-lab/fake-prod-db-password
 
 jobs:
