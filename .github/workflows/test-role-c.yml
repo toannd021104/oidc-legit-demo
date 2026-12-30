@@ -11,6 +11,8 @@ permissions:
 
 env:
   AWS_REGION: us-east-1
+  ROLE_A_ARN: ${{ vars.NAIVE_ROLE_ARN }}
+  ROLE_B_ARN: ${{ vars.ZERO_TRUST_ROLE_ARN }}
   # Create this repository variable from `terraform output -raw production_env_role_arn`.
   ROLE_C_ARN: ${{ vars.ROLE_C_ARN }}
   SECRET_ID: oidc-zt-lab/fake-prod-db-password
@@ -26,6 +28,32 @@ jobs:
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
           echo "$TOKEN" | cut -d'.' -f2 | base64 -d 2>/dev/null \
             | jq '{iss, aud, sub, repository_id, repository_owner_id, ref, environment}'
+
+      - name: Assume Role A from production
+        id: role_a
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_A_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-role-a-production
+
+      - name: Read dummy secret with Role A
+        if: steps.role_a.outcome == 'success'
+        run: aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query 'SecretString' --output text
+
+      - name: Assume Role B from production
+        id: role_b
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_B_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-role-b-production
+
+      - name: Read dummy secret with Role B
+        if: steps.role_b.outcome == 'success'
+        run: aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query 'SecretString' --output text
 
       - name: Assume Role C
         id: assume
@@ -43,6 +71,8 @@ jobs:
       - name: Report production result
         if: always()
         run: |
+          echo "Role A with production environment: ${{ steps.role_a.outcome }}"
+          echo "Role B with production environment: ${{ steps.role_b.outcome }}"
           echo "Role C with production environment: ${{ steps.assume.outcome }}"
 
   no-environment:
