@@ -1,0 +1,79 @@
+name: Test Role C (Production Zero-Trust)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  # Create this repository variable from `terraform output -raw production_env_role_arn`.
+  ROLE_C_ARN: ${{ vars.ROLE_C_ARN }}
+  SECRET_ID: oidc-zt-lab/fake-prod-db-password
+
+jobs:
+  production-environment:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Inspect production OIDC claims
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "$TOKEN" | cut -d'.' -f2 | base64 -d 2>/dev/null \
+            | jq '{iss, aud, sub, repository_id, repository_owner_id, ref, environment}'
+
+      - name: Assume Role C
+        id: assume
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_C_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-role-c-production
+
+      - name: Read dummy secret
+        if: steps.assume.outcome == 'success'
+        run: aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query 'SecretString' --output text
+
+      - name: Report production result
+        if: always()
+        run: echo "Role C with production environment: ${{ steps.assume.outcome }}"
+
+  no-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assume Role C without an environment
+        id: assume
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_C_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-role-c-no-env
+
+      - name: Report no-environment result
+        if: always()
+        run: echo "Role C without environment: ${{ steps.assume.outcome }}"
+
+  staging-environment:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Assume Role C from staging
+        id: assume
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_C_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: oidc-role-c-staging
+
+      - name: Report staging result
+        if: always()
+        run: echo "Role C with staging environment: ${{ steps.assume.outcome }}"
+
