@@ -42,7 +42,8 @@ jobs:
 
       - name: Report production result
         if: always()
-        run: echo "Role C with production environment: ${{ steps.assume.outcome }}"
+        run: |
+          echo "Role C with production environment: ${{ steps.assume.outcome }}"
 
   no-environment:
     runs-on: ubuntu-latest
@@ -58,7 +59,8 @@ jobs:
 
       - name: Report no-environment result
         if: always()
-        run: echo "Role C without environment: ${{ steps.assume.outcome }}"
+        run: |
+          echo "Role C without environment: ${{ steps.assume.outcome }}"
 
   staging-environment:
     runs-on: ubuntu-latest
@@ -75,5 +77,6 @@ jobs:
 
       - name: Report staging result
         if: always()
-        run: echo "Role C with staging environment: ${{ steps.assume.outcome }}"
+        run: |
+          echo "Role C with staging environment: ${{ steps.assume.outcome }}"
 
