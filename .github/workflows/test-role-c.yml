@@ -1,6 +1,6 @@
 name: Test Role C (Production Zero-Trust)
 
-on:
+"on":
   workflow_dispatch:
   pull_request:
     branches: [main]
